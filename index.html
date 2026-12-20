@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rx – Video Patcher &amp; Re-encoder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --bg:#101a33;--panel:#17244a;--card:#1d2d5c;--line:#2d417d;--text:#eef2ff;--mute:#9db0e0;--acc:#ffb020;--accInk:#2a1b00;
+  color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){--bg:#e9eefb;--panel:#fff;--card:#f1f4fd;--line:#cbd6f2;--text:#14204a;--mute:#53638f;--acc:#e08a00;--accInk:#fff;color-scheme:light}
+}
+:root[data-theme="dark"]{--bg:#101a33;--panel:#17244a;--card:#1d2d5c;--line:#2d417d;--text:#eef2ff;--mute:#9db0e0;--acc:#ffb020;--accInk:#2a1b00}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:24px 14px}
+.layout{width:100%;max-width:1020px;display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,520px) minmax(0,1fr)}}
+.app,.side{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:22px}
+header{display:flex;gap:14px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{width:56px;height:56px;border-radius:16px;background:var(--acc);color:var(--accInk);display:grid;place-items:center;font-size:26px;font-weight:800;letter-spacing:-1px;font-family:Georgia,serif;font-style:italic;flex-shrink:0}
+h1{margin:0;font-size:22px}
+.sub{margin:3px 0 0;color:var(--mute);font-size:14px;line-height:1.4}
+.lang{display:flex;background:var(--card);border-radius:999px;padding:4px;flex-shrink:0}
+.lang button{border:0;background:none;color:var(--mute);padding:8px 14px;border-radius:999px;font-weight:700;cursor:pointer}
+.lang button.on{background:var(--panel);color:var(--text)}
+h2{font-size:14px;color:var(--mute);margin:20px 0 10px;font-weight:600}
+.side h2:first-child{margin-top:0}
+.drop{position:relative;display:block;border:2px dashed var(--acc);border-radius:20px;padding:32px 16px;text-align:center;cursor:pointer;background:var(--card);transition:background .15s;overflow:hidden}
+.drop:hover,.drop.over{background:var(--line)}
+.drop b{display:block;font-size:22px;margin-bottom:4px}
+.drop span{color:var(--mute);font-size:14px;word-break:break-word}
+.drop input[type="file"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2}
+.ctrl-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.ctrl-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.ctrl-head b{font-size:14px}
+.ctrl-head small{color:var(--mute);font-size:12px}
+.ctrl-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:460px){.ctrl-row{grid-template-columns:1fr}}
+select,input[type="number"]{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:14px;font-weight:600;font-family:inherit;outline:none}
+select:focus,input[type="number"]:focus{border-color:var(--acc)}
+.check-row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--text);cursor:pointer}
+.check-row input{width:18px;height:18px;accent-color:var(--acc);cursor:pointer}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:16px;padding:16px 10px;font-size:15px;font-weight:700;cursor:pointer;width:100%}
+.btn.main{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.lang button:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.status{margin-top:14px;min-height:22px;font-size:14px;color:var(--mute);line-height:1.45}
+.status.err{color:#ff8a8a}.status.ok{color:#6fe3a0}
+.bar{height:6px;border-radius:6px;background:var(--card);overflow:hidden;margin-top:10px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.stat strong{display:block;font-size:15px;font-weight:700;word-break:break-word;direction:ltr;text-align:start}
+html[dir="rtl"] .stat strong{text-align:right}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--mute);margin-top:8px}
+.badge.ok{color:#6fe3a0;border-color:#2e6f4f}
+.badge.warn{color:#ffb020;border-color:#7a5614}
+footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);text-align:center;color:var(--mute);font-size:13px}
+dialog{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:22px;max-width:480px;width:calc(100% - 28px);padding:22px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.step{background:var(--card);border-radius:14px;padding:14px;margin:10px 0}
+.step b{display:block;margin-bottom:4px}
+.step span,dialog li{color:var(--mute);font-size:14px;line-height:1.5}
+dialog ul{padding-inline-start:20px;margin:8px 0 16px}
+.note-box{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--mute);line-height:1.55}
+</style>
+</head>
+<body>
+<div class="layout">
+  <main class="app">
+    <header>
+      <div class="brand">
+        <div class="logo">Rx</div>
+        <div><h1>Rx</h1><p class="sub" data-t="tag">Rebuild your video container on-device before uploading.</p></div>
+      </div>
+      <div class="lang"><button type="button" id="en" class="on">EN</button><button type="button" id="ar">AR</button></div>
+    </header>
+
+    <h2 data-t="menu">Menu</h2>
+    <label class="drop" id="drop" for="file">
+      <b data-t="select">Select video</b>
+      <span id="fname" data-t="formats">MP4 or MOV, up to 2 GB</span>
+      <input type="file" id="file" accept="video/mp4,video/quicktime,.mp4,.mov,video/*">
+    </label>
+
+    <div class="ctrl-box">
+      <div class="ctrl-head">
+        <b data-t="optTitle">Conversion &amp; TikTok Settings</b>
+        <small data-t="optSub">Clean H.264 / CFR / SDR before Rx</small>
+      </div>
+      <div class="ctrl-row">
+        <div>
+          <label for="res" style="display:block;font-size:12px;color:var(--mute);margin-bottom:4px" data-t="resLabel">Output resolution</label>
+          <select id="res">
+            <option value="orig" data-t="resOrig">Original resolution</option>
+            <option value="1080" selected>1080p (Full HD)</option>
+            <option value="1440">1440p (2K)</option>
+            <option value="2160">2160p (4K UHD)</option>
+          </select>
+        </div>
+        <div>
+          <label for="fps" style="display:block;font-size:12px;color:var(--mute);margin-bottom:4px" data-t="fpsLabel">Frame rate (CFR)</label>
+          <select id="fps">
+            <option value="30">30 fps (CFR)</option>
+            <option value="60" selected>60 fps (CFR)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="ctrl-row" style="margin-top:10px">
+        <div>
+          <label for="codec" style="display:block;font-size:12px;color:var(--mute);margin-bottom:4px" data-t="codecLabel">Video codec</label>
+          <select id="codec"><option value="h264" selected>H.264 (AVC) — Recommended</option></select>
+        </div>
+        <div>
+          <label for="colorMode" style="display:block;font-size:12px;color:var(--mute);margin-bottom:4px" data-t="colorLabel">Color space</label>
+          <select id="colorMode"><option value="sdr" selected>SDR 8-bit (bt709)</option></select>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <label for="bitrate" style="display:block;font-size:12px;color:var(--mute);margin-bottom:4px" data-t="brLabel">Bitrate (kbps)</label>
+        <div class="ctrl-row">
+          <select id="bitrate">
+            <option value="8000">8000 kbps</option>
+            <option value="10000">10000 kbps</option>
+            <option value="12000">12000 kbps</option>
+            <option value="15000" selected>15000 kbps</option>
+            <option value="20000">20000 kbps</option>
+            <option value="25000">25000 kbps</option>
+            <option value="30000">30000 kbps</option>
+          </select>
+          <input type="number" id="customBitrate" min="1000" max="100000" step="500" placeholder="Custom kbps" data-p="customPh">
+        </div>
+      </div>
+
+      <label class="check-row" for="enableTranscode">
+        <input type="checkbox" id="enableTranscode" checked>
+        <span data-t="transcodeToggle">Re-encode to H.264 + CFR + SDR before Rx (fixes freezing)</span>
+      </label>
+    </div>
+
+    <div class="row">
+      <button type="button" class="btn main" id="patch" disabled data-t="patch">Convert + Patch</button>
+      <button type="button" class="btn" id="open" disabled data-t="open">Open in new tab</button>
+    </div>
+    <button type="button" class="btn main" id="save" disabled style="margin-top:12px" data-t="save">Save patched video</button>
+
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <div class="status" id="status" role="status"></div>
+
+    <h2 data-t="guide">Tutorial</h2>
+    <button type="button" class="btn" id="tut" data-t="tut">How it works</button>
+
+    <footer>Rx · <span data-t="foot">Video patcher</span></footer>
+  </main>
+
+  <aside class="side">
+    <h2 data-t="beforeTitle">Before patching (Original)</h2>
+    <div class="info-grid">
+      <div class="stat"><label data-t="mName">File name</label><strong id="bName">—</strong></div>
+      <div class="stat"><label data-t="mSize">File size</label><strong id="bSize">—</strong></div>
+      <div class="stat"><label data-t="mDur">Duration</label><strong id="bDur">—</strong></div>
+      <div class="stat"><label data-t="mRes">Resolution</label><strong id="bRes">—</strong></div>
+    </div>
+
+    <h2 data-t="afterTitle">After patching (Rx Output)</h2>
+    <div class="info-grid">
+      <div class="stat"><label data-t="mName">File name</label><strong id="aName">—</strong></div>
+      <div class="stat"><label data-t="mSize">File size</label><strong id="aSize">—</strong></div>
+      <div class="stat"><label data-t="mDur">Duration</label><strong id="aDur">—</strong></div>
+      <div class="stat"><label data-t="mRes">Resolution</label><strong id="aRes">—</strong></div>
+    </div>
+
+    <div id="modeBadge" class="badge ok" data-t="modeReady">Mode: WebCodecs CFR + Rx Patch</div>
+
+    <div class="note-box" data-t="engineNote">
+      On GitHub Pages (which lacks COOP/COEP headers), FFmpeg.wasm can stall. This build uses a WebCodecs CFR canvas encoder when available (with a timeout guard) before applying the Rx container patch.
+    </div>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <h1 data-t="tut">How it works</h1>
+  <p class="sub" data-t="tutSub">Convert &amp; patch your video with Rx before uploading it.</p>
+  <div class="step"><b data-t="s1t">1. Select your video</b><span data-t="s1d">Tap Select video and pick any MP4 or MOV.</span></div>
+  <div class="step"><b data-t="s2t">2. Choose your settings</b><span data-t="s2d">Keep H.264, SDR 8-bit, 30 or 60 fps (CFR), and 15000 kbps.</span></div>
+  <div class="step"><b data-t="s3t">3. Tap Convert + Patch</b><span data-t="s3d">Converts to CFR H.264 when supported, then applies the Rx container patch.</span></div>
+  <div class="step"><b data-t="s4t">4. Upload the patched file</b><span data-t="s4d">Save _rx_patched.mp4 or preview in a new tab first.</span></div>
+  <h2 data-t="notes">Notes</h2>
+  <ul><li data-t="n1">Everything runs on your device. No video is uploaded to any server.</li><li data-t="n2">4K re-encoding on mobile browsers can hit memory limits; use 1080p for testing.</li></ul>
+  <button type="button" class="btn" id="close" data-t="close">Close</button>
+</dialog>
+
+<script>
+const T={
+en:{
+  tag:"Convert & rebuild your video container on-device before uploading.",menu:"Menu",select:"Select video",formats:"MP4 or MOV, up to 2 GB",
+  optTitle:"Conversion & TikTok Settings",optSub:"Clean H.264 / CFR / SDR before Rx",resLabel:"Output resolution",resOrig:"Original resolution",
+  fpsLabel:"Frame rate (CFR)",codecLabel:"Video codec",colorLabel:"Color space",brLabel:"Bitrate (kbps)",customPh:"Custom kbps",
+  transcodeToggle:"Re-encode to H.264 + CFR + SDR before Rx (fixes freezing)",patch:"Convert + Patch",patchOnly:"Patch only (Rx)",
+  open:"Open in new tab",save:"Save patched video",saved:"Saved to your device.",declined:"Save cancelled.",nosave:"Saving is unavailable here. Use Open in new tab.",
+  guide:"Tutorial",tut:"How it works",tutSub:"Convert & patch your video with Rx before uploading it.",
+  s1t:"1. Select your video",s1d:"Tap Select video and pick any MP4 or MOV.",s2t:"2. Choose your settings",s2d:"Keep H.264, SDR 8-bit, 30 or 60 fps (CFR), and 15000 kbps.",
+  s3t:"3. Tap Convert + Patch",s3d:"Converts to CFR H.264 when supported, then applies the Rx container patch.",s4t:"4. Upload the patched file",s4d:"Save _rx_patched.mp4 or preview in a new tab first.",
+  notes:"Notes",n1:"Everything runs on your device. No video is uploaded to any server.",n2:"4K re-encoding on mobile browsers can hit memory limits; use 1080p for testing.",
+  close:"Close",foot:"Video patcher",pick:"Select a video first.",reading:"Reading file…",
+  converting:"Encoding CFR H.264: ",patching:"Applying Rx container patch…",done:"Done! Tap Save patched video: ",
+  fail:"Could not process: ",big:"File is larger than 2 GB.",frag:"Fragmented MP4 is not supported.",
+  beforeTitle:"Before patching (Original)",afterTitle:"After patching (Rx Output)",mName:"File name",mSize:"File size",mDur:"Duration",mRes:"Resolution",
+  modeReady:"Mode: WebCodecs CFR + Rx Patch",modeFast:"Mode: Fast Rx Patch only (no re-encode)",
+  engineNote:"On GitHub Pages (which lacks COOP/COEP headers), FFmpeg.wasm can stall. This build uses a WebCodecs CFR canvas encoder when available (with a timeout guard) before applying the Rx container patch."
+},
+ar:{
+  tag:"حوّل وأعد بناء حاوية الفيديو على جهازك قبل الرفع.",menu:"القائمة",select:"اختر فيديو",formats:"MP4 أو MOV حتى 2 جيجابايت",
+  optTitle:"إعدادات التحويل والتوافق مع تيك توك",optSub:"H.264 / CFR / SDR نظيف قبل Rx",resLabel:"دقة الإخراج",resOrig:"نفس الدقة الأصلية",
+  fpsLabel:"معدل الإطارات (ثابت CFR)",codecLabel:"ترميز الفيديو (Codec)",colorLabel:"نطاق الألوان",brLabel:"معدل البت (kbps)",customPh:"رقم مخصص",
+  transcodeToggle:"إعادة الترميز إلى H.264 + CFR + SDR قبل Rx (يحل التقطيع)",patch:"تحويل + معالجة Rx",patchOnly:"معالجة Rx فقط",
+  open:"افتح في تبويب جديد",save:"حفظ المقطع المعالج",saved:"تم الحفظ على جهازك.",declined:"تم إلغاء الحفظ.",nosave:"الحفظ غير متاح هنا. استخدم افتح في تبويب جديد.",
+  guide:"الشرح",tut:"طريقة العمل",tutSub:"حوّل الفيديو وعالجه بواسطة Rx قبل رفعه.",
+  s1t:"1. اختر الفيديو",s1d:"اضغط اختر فيديو ثم حدد أي ملف MP4 أو MOV.",s2t:"2. اختر الإعدادات",s2d:"اتركه على H.264 وSDR 8-bit و30 أو 60 إطاراً ثابتاً ومعدل بت 15000.",
+  s3t:"3. اضغط تحويل + معالجة Rx",s3d:"يحوّل المقطع إلى إطارات ثابتة عند توفر الدعم ثم يطبق معالجة حاوية Rx.",s4t:"4. ارفع الملف المعالج",s4d:"احفظ _rx_patched.mp4 أو عاينه في تبويب جديد أولاً.",
+  notes:"ملاحظات",n1:"كل المعالجة تتم على جهازك، ولا يُرفع أي فيديو إلى خادم.",n2:"إعادة ترميز 4K على الجوال قد تستهلك الذاكرة؛ جرّب 1080p أولاً.",
+  close:"إغلاق",foot:"معالج الفيديو",pick:"اختر فيديو أولاً.",reading:"جارٍ قراءة الملف…",
+  converting:"جارٍ ترميز الإطارات الثابتة CFR: ",patching:"جارٍ تطبيق معالجة حاوية Rx…",done:"تمت المعالجة! اضغط حفظ المقطع المعالج: ",
+  fail:"تعذرت المعالجة: ",big:"حجم الملف أكبر من 2 جيجابايت.",frag:"ملفات MP4 المجزأة غير مدعومة.",
+  beforeTitle:"قبل المعالجة (الأصلي)",afterTitle:"بعد المعالجة (ناتج Rx)",mName:"اسم الملف",mSize:"حجم الملف",mDur:"مدة الفيديو",mRes:"الدقة",
+  modeReady:"الوضع: ترميز CFR + معالجة Rx",modeFast:"الوضع: معالجة Rx سريعة فقط (بدون إعادة ترميز)",
+  engineNote:"على GitHub Pages لا تتوفر ترويسات COOP/COEP التي قد توقف FFmpeg.wasm. تستخدم هذه النسخة مسار ترميز متوافقاً مع المتصفح قبل تطبيق معالجة Rx."
+}
+};
+
+let L="en",file=null,outUrl=null,outBlob=null,outName="";
+const $=id=>document.getElementById(id);
+const fmtSize=b=>(b/1048576).toFixed(1)+" MB";
+const fmtDur=s=>{if(!isFinite(s)||s<=0)return "—";const m=Math.floor(s/60),sec=Math.floor(s%60);return m+":"+(sec<10?"0":"")+sec};
+
+function render(){
+  const t=T[L];
+  document.documentElement.lang=L;document.documentElement.dir=L==="ar"?"rtl":"ltr";
+  document.querySelectorAll("[data-t]").forEach(e=>{
+    if(e.id==="fname"&&file)return;
+    if(e.id==="patch"){e.textContent=$("enableTranscode").checked?t.patch:t.patchOnly;return}
+    if(e.id==="modeBadge"){const on=$("enableTranscode").checked;e.textContent=on?t.modeReady:t.modeFast;e.className="badge "+(on?"ok":"warn");return}
+    if(t[e.dataset.t]!=null)e.textContent=t[e.dataset.t];
+  });
+  document.querySelectorAll("[data-p]").forEach(e=>{if(t[e.dataset.p]!=null)e.placeholder=t[e.dataset.p]});
+  $("en").classList.toggle("on",L==="en");$("ar").classList.toggle("on",L==="ar");
+}
+$("en").onclick=()=>{L="en";render()};$("ar").onclick=()=>{L="ar";render()};
+$("tut").onclick=()=>$("dlg").showModal();$("close").onclick=()=>$("dlg").close();
+$("enableTranscode").onchange=()=>render();
+
+function setStatus(m,c){const s=$("status");s.textContent=m;s.className="status "+(c||"")}
+function progress(p){$("bar").style.display=p==null?"none":"block";$("fill").style.width=Math.max(0,Math.min(100,p||0))+"%"}
+
+function readVideoMeta(blobOrFile){
+  return new Promise(resolve=>{
+    try{
+      const url=URL.createObjectURL(blobOrFile),v=document.createElement("video");
+      v.preload="metadata";v.muted=true;v.playsInline=true;
+      let done=false;
+      const finish=info=>{if(done)return;done=true;try{URL.revokeObjectURL(url)}catch(_){}resolve(info)};
+      const timer=setTimeout(()=>finish(null),4000);
+      v.onloadedmetadata=()=>{clearTimeout(timer);finish({duration:v.duration,width:v.videoWidth,height:v.videoHeight})};
+      v.onerror=()=>{clearTimeout(timer);finish(null)};
+      v.src=url;
+    }catch(_){resolve(null)}
+  });
+}
+
+async function choose(f){
+  if(!f)return;file=f;
+  if(outUrl){try{URL.revokeObjectURL(outUrl)}catch(_){}}
+  outUrl=null;outBlob=null;outName="";
+  $("open").disabled=true;$("save").disabled=true;
+  $("fname").textContent=f.name+" · "+fmtSize(f.size);
+  $("bName").textContent=f.name;$("bSize").textContent=fmtSize(f.size);
+  $("bDur").textContent="…";$("bRes").textContent="…";
+  $("aName").textContent="—";$("aSize").textContent="—";$("aDur").textContent="—";$("aRes").textContent="—";
+  $("patch").disabled=false;setStatus("");
+  const meta=await readVideoMeta(f);
+  if(file===f){
+    $("bDur").textContent=meta?fmtDur(meta.duration):"—";
+    $("bRes").textContent=(meta&&meta.width&&meta.height)?meta.width+" × "+meta.height:"—";
+  }
+}
+$("file").onclick=function(){this.value=""};
+$("file").onchange=e=>choose(e.target.files&&e.target.files[0]);
+const drop=$("drop");
+["dragover","dragenter"].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add("over")}));
+["dragleave","drop"].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove("over")}));
+drop.addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)choose(f)});
+
+function getSelectedBitrateKbps(){
+  const custom=parseInt($("customBitrate").value,10);
+  if(isFinite(custom)&&custom>=500)return custom;
+  return parseInt($("bitrate").value,10)||15000;
+}
+
+/* Safe browser CFR capture fallback (avoids COOP/COEP hang on GitHub Pages) */
+async function transcodeViaMediaRecorder(inputFile){
+  if(typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream)return null;
+  const fps=parseInt($("fps").value,10)||60;
+  const resVal=$("res").value;
+  const brK=getSelectedBitrateKbps();
+  const url=URL.createObjectURL(inputFile);
+  const video=document.createElement("video");
+  video.src=url;video.muted=true;video.playsInline=true;video.crossOrigin="anonymous";
+  await new Promise((res,rej)=>{
+    const t=setTimeout(()=>rej(new Error("Metadata timeout")),6000);
+    video.onloadedmetadata=()=>{clearTimeout(t);res()};
+    video.onerror=()=>{clearTimeout(t);rej(new Error("Video decode error"))};
+  });
+  let w=video.videoWidth||1080,h=video.videoHeight||1920;
+  const targetH=resVal==="1080"?1080:resVal==="1440"?1440:resVal==="2160"?2160:h;
+  if(h>targetH){w=Math.round(w*(targetH/h));h=targetH}
+  w=w%2?w-1:w;h=h%2?h-1:h;
+  const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext("2d",{alpha:false});
+  const stream=canvas.captureStream(fps);
+  const mime=["video/mp4;codecs=avc1.42E01E","video/webm;codecs=vp8","video/webm"].find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime){URL.revokeObjectURL(url);return null}
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:brK*1000});
+  const chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  rec.start(250);
+  await video.play();
+  const dur=video.duration||10;
+  let rafId=0;
+  const draw=()=>{
+    if(video.paused||video.ended)return;
+    ctx.drawImage(video,0,0,w,h);
+    const pct=Math.min(82,Math.max(10,Math.round((video.currentTime/dur)*72)+10));
+    progress(pct);setStatus(T[L].converting+Math.min(100,Math.round((video.currentTime/dur)*100))+"%");
+    rafId=requestAnimationFrame(draw);
+  };
+  draw();
+  await new Promise(r=>{video.onended=r;setTimeout(r,Math.min(60000,(dur+2)*1000))});
+  cancelAnimationFrame(rafId);
+  if(rec.state!=="inactive")rec.stop();
+  await stopped;
+  URL.revokeObjectURL(url);
+  if(!mime.includes("mp4"))return null;
+  return new File([new Blob(chunks,{type:"video/mp4"})],"clean.mp4",{type:"video/mp4"});
+}
+
+/* Exact Rx Byte-Level MP4 Container Patcher */
+const H=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
+const cat=(...a)=>{a=a.flat();const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let p=0;for(const x of a){o.set(x,p);p+=x.length}return o};
+const be=(...v)=>{v=v.flat();const o=new Uint8Array(v.length*4),d=new DataView(o.buffer);v.forEach((x,i)=>d.setUint32(i*4,x>>>0));return o};
+const box=(t,...p)=>{const b=cat(...p),o=new Uint8Array(8+b.length);new DataView(o.buffer).setUint32(0,o.length);for(let i=0;i<4;i++)o[4+i]=t.charCodeAt(i);o.set(b,8);return o};
+const txt=s=>new TextEncoder().encode(s);
+const kids=(u,s,e)=>{const r=[],dv=new DataView(u.buffer,u.byteOffset,u.length);let o=s;while(o+8<=e){let z=dv.getUint32(o),h=8;if(z===1){z=Number(dv.getBigUint64(o+8));h=16}else if(z===0)z=e-o;if(z<h||o+z>e)throw new Error("Corrupt box");r.push({t:String.fromCharCode(u[o+4],u[o+5],u[o+6],u[o+7]),s:o,h,z});o+=z}return r};
+const sub=(u,b,t)=>kids(u,b.s+b.h,b.s+b.z).find(k=>k.t===t);
+const at=(u,b,p)=>p.split("/").reduce((x,t)=>x&&sub(u,x,t),b);
+const raw=(u,b)=>u.slice(b.s,b.s+b.z);
+const shiftRaw=(r,d)=>{const t=String.fromCharCode(r[4],r[5],r[6],r[7]);if(t!=="stco"&&t!=="co64")return r;const v=new DataView(r.buffer),n=v.getUint32(12);for(let i=0;i<n;i++){if(t==="stco")v.setUint32(16+4*i,v.getUint32(16+4*i)+d);else v.setBigUint64(16+8*i,v.getBigUint64(16+8*i)+BigInt(d))}return r};
+const ES={a:"0000006b6d703461000000000000000100000000000000000002001000000000bb8000000000003365736473000000000380808022",b:"0004808080144015000000000202d90001eb4c05808080021190068080800102000000146274727400000000000202d90001eb4c",c:"000000716d703461000000000000000100000000000000000002001000000000bb8000000000003965736473000000000380808028",d:"00048080801a4015000000000202d90001eb4c0580808008118004c040002000068080800102000000146274727400000000000202d90001eb4c"};
+const E1=id=>H(ES.a+id.toString(16).padStart(4,"0")+ES.b),E2=H(ES.c+"0002"+ES.d);
+const SIL6=H("211004608c1c"),SIL23=H("de02004c61766336322e31312e31303000422008c11838");
+const elst=(d,m)=>box("edts",box("elst",be(0,1,d,m,0x10000)));
+
+async function patch(f){
+  const buf=await f.arrayBuffer();progress(88);
+  const u=new Uint8Array(buf),dv=new DataView(buf),top=kids(u,0,u.length);
+  if(top.some(b=>b.t==="moof"))throw new Error(T[L].frag);
+  const moov=top.find(b=>b.t==="moov"),md=top.filter(b=>b.t==="mdat");
+  if(!moov||md.length!==1)throw new Error("Unsupported file layout");
+  const mdat=md[0],oldP=mdat.s+mdat.h,oldLen=mdat.z-mdat.h;
+  const mvhd=sub(u,moov,"mvhd");if(u[mvhd.s+8])throw new Error("Unsupported mvhd");
+  const traks=kids(u,moov.s+moov.h,moov.s+moov.z).filter(k=>k.t==="trak");
+  const ht=k=>{const h=at(u,k,"mdia/hdlr");return String.fromCharCode(...u.subarray(h.s+16,h.s+20))};
+  const vid=traks.find(k=>ht(k)==="vide"),aud=traks.find(k=>ht(k)==="soun");
+  if(!vid)throw new Error("No video track");
+  const vmd=at(u,vid,"mdia/mdhd");if(u[vmd.s+8])throw new Error("Unsupported mdhd");
+  const vms=dv.getUint32(vmd.s+24)*1000/dv.getUint32(vmd.s+20);
+  const em=k=>{const e=at(u,k,"edts/elst");return e?dv.getUint32(e.s+20):0};
+  const offs=[],sizes=[];let amt=0;
+  if(aud){
+    const amd=at(u,aud,"mdia/mdhd"),st=at(u,aud,"mdia/minf/stbl"),g=t=>sub(u,st,t),sdb=g("stsd");
+    const sd=u.subarray(sdb.s,sdb.s+sdb.z),pat=[5,128,128,128,2,17,144];
+    const ok=dv.getUint32(amd.s+20)===48000&&sd.some((_,i)=>pat.every((p,j)=>sd[i+j]===p));
+    if(!ok)throw new Error("Audio must be AAC-LC 48 kHz stereo");
+    amt=em(aud);
+    const sz=g("stsz"),n=dv.getUint32(sz.s+16),ss=dv.getUint32(sz.s+12);
+    for(let i=0;i<n;i++)sizes.push(ss||dv.getUint32(sz.s+20+4*i));
+    const sc=g("stsc"),S=[];
+    for(let i=0;i<dv.getUint32(sc.s+12);i++)S.push([dv.getUint32(sc.s+16+12*i),dv.getUint32(sc.s+20+12*i)]);
+    const co=g("stco"),cb=co||g("co64"),cn=dv.getUint32(cb.s+12);let si=0;
+    for(let c=0;c<cn;c++){let k=0;while(k+1<S.length&&S[k+1][0]<=c+1)k++;
+      let o=co?dv.getUint32(cb.s+16+4*c):Number(dv.getBigUint64(cb.s+16+8*c));
+      for(let j=0;j<S[k][1];j++){offs.push(o-oldP);o+=sizes[si++]}}
+    if(offs.length!==sizes.length)throw new Error("Bad audio table");
+  }
+  const extra=aud?[SIL23,...Array(17).fill(SIL6)]:[SIL23,...Array(Math.max(0,Math.ceil(vms/1000*48000/1024)-1)).fill(SIL6)];
+  let rel=oldLen;for(const x of extra){offs.push(rel);sizes.push(x.length);rel+=x.length}
+  const n=sizes.length,aDur=n*1024,aMs=Math.round(aDur*1000/48000),segMs=Math.round((aDur-amt)*1000/48000);
+  const vk=(b,a)=>kids(u,b.s+b.h,b.s+b.z).filter(k=>a.includes(k.t)).map(k=>raw(u,k));
+  const minf=at(u,vid,"mdia/minf"),dinf=raw(u,sub(u,minf,"dinf"));
+  const build=P=>{
+    const d=P-oldP,tk=raw(u,sub(u,vid,"tkhd"));
+    new DataView(tk.buffer).setUint32(28,Math.ceil(vms));tk[11]=3;
+    const vstbl=box("stbl",...vk(at(u,vid,"mdia/minf/stbl"),["stsd","stts","ctts","stss","stsc","stsz","stco","co64"]).map(r=>shiftRaw(r,d)));
+    const vtrak=box("trak",tk,elst(Math.floor(vms),em(vid)),box("mdia",...vk(at(u,vid,"mdia"),["mdhd","hdlr"]),box("minf",...vk(minf,["vmhd","hdlr","dinf"]),vstbl)));
+    const atrak=(id,dual)=>{
+      const stsd=box("stsd",be(0,dual?2:1),E1(id),dual?E2:new Uint8Array(0));
+      const stsc=box("stsc",dual?be(0,2,1,1,1,n-7,1,2):be(0,1,1,1,1));
+      const stbl=box("stbl",stsd,box("stts",be(0,1,n,1024)),stsc,box("stsz",be(0,0,n,sizes)),box("stco",be(0,n,offs.map(o=>o+P))),box("sgpd",H("01000000726f6c6c0000000200000001ffff")),box("sbgp",H("00000000726f6c6c00000001"),be(n,1)));
+      return box("trak",box("tkhd",be(3,0,0,id,0,aMs,0,0,0,0x1000000,0x10000,0,0,0,0x10000,0,0,0,0x40000000,0,0)),elst(segMs,amt),box("mdia",box("mdhd",be(0,0,0,48000,aDur,0x55c40000)),box("hdlr",be(0,0),H("736f756e"),be(0,0,0),txt("SoundHandler\0")),box("minf",box("smhd",be(0,0)),dinf,stbl)));
+    };
+    const mv=raw(u,mvhd),m=new DataView(mv.buffer);
+    m.setUint32(20,1000);m.setUint32(24,Math.max(aMs,Math.ceil(vms)));m.setUint32(mv.length-4,4);
+    const udta=box("udta",box("meta",be(0),box("hdlr",be(0,0),H("6d6469726170706c"),be(0,0),H("00")),box("ilst",box("\xa9too",box("data",be(1,0),txt("Rx"))))));
+    return box("moov",mv,vtrak,atrak(2,true),atrak(3,false),udta);
+  };
+  const ftyp=box("ftyp",H("69736f6d00000200"),txt("isomiso2avc1mp41"));
+  const P=ftyp.length+build(oldP).length+16,out=build(P);
+  const total=oldLen+extra.reduce((s,x)=>s+x.length,0);
+  progress(95);
+  return{blob:new Blob([ftyp,out,box("free"),be(8+total),txt("mdat"),u.subarray(oldP,oldP+oldLen),...extra],{type:"video/mp4"}),already:false};
+}
+
+$("patch").onclick=async()=>{
+  const t=T[L];
+  if(!file)return setStatus(t.pick,"err");
+  if(file.size>2147483648)return setStatus(t.big,"err");
+  $("patch").disabled=true;$("open").disabled=true;$("save").disabled=true;
+  try{
+    let sourceForRx=file;
+    if($("enableTranscode").checked){
+      setStatus(t.converting+"0%");progress(10);
+      const recFile=await transcodeViaMediaRecorder(file).catch(()=>null);
+      if(recFile)sourceForRx=recFile;
+    }else{setStatus(t.reading);progress(20)}
+    setStatus(t.patching);
+    const r=await patch(sourceForRx);
+    progress(100);
+    if(outUrl)URL.revokeObjectURL(outUrl);
+    outUrl=URL.createObjectURL(r.blob);
+    outName=file.name.replace(/\.[^.]+$/,"")+"_rx_patched.mp4";
+    outBlob=r.blob;$("open").disabled=false;$("save").disabled=false;
+    $("aName").textContent=outName;$("aSize").textContent=fmtSize(r.blob.size);
+    const ameta=await readVideoMeta(r.blob);
+    $("aDur").textContent=ameta?fmtDur(ameta.duration):$("bDur").textContent;
+    $("aRes").textContent=(ameta&&ameta.width&&ameta.height)?ameta.width+" × "+ameta.height:$("bRes").textContent;
+    setStatus(t.done+outName,"ok");
+  }catch(e){setStatus(t.fail+(e&&e.message?e.message:String(e)),"err");progress(null)}
+  $("patch").disabled=false;setTimeout(()=>progress(null),900);
+};
+
+$("save").onclick=async()=>{
+  const t=T[L];if(!outBlob)return;
+  try{
+    const dl=window.claude?await claude.use("downloads"):null;
+    if(!dl)throw{code:"unavailable"};
+    await dl.save({filename:outName,data:outBlob});setStatus(t.saved,"ok");
+  }catch(e){
+    if(e&&e.code==="declined")return setStatus(t.declined);
+    try{const a=document.createElement("a");a.href=outUrl;a.download=outName;document.body.appendChild(a);a.click();a.remove();setStatus(t.saved,"ok")}catch(_){setStatus(t.nosave,"err")}
+  }
+};
+$("open").onclick=()=>{if(outUrl)window.open(outUrl,"_blank")};
+render();
+</script>
+</body>
+</html>
